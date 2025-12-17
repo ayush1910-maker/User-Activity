@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Stripe Payment (Checkout Session)</title>
+    <script src="https://js.stripe.com/v3/"></script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+            max-width: 520px;
+            margin: auto;
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            font-size: 16px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+        button {
+            background-color: #635bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        #message {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<h2>Stripe Payment</h2>
+
+<input type="number" id="amountInput" placeholder="Enter amount (USD)" min="1" step="0.01" />
+<button id="startPayment">Continue to Payment</button>
+
+<p id="message"></p>
+
+<script>
+    // Stripe Public Key
+    const stripe = Stripe("pk_test_51Sd2lPGtSMr7QuEruFl9vQc5ZJ409Z2NZHeYqtOFcQjLDIOeTbYDn2gltY1Hi8Zjy3uBFHRS67qr2JzSyHh3QnsE00urYTihoP");
+
+    const message = document.getElementById("message");
+
+    document.getElementById("startPayment").addEventListener("click", async () => {
+        const amount = parseFloat(document.getElementById("amountInput").value);
+        if (!amount || amount <= 0) {
+            message.textContent = "❌ Please enter a valid amount!";
+            return;
+        }
+
+        message.textContent = "⏳ Creating checkout session...";
+        document.getElementById("startPayment").disabled = true;
+
+        try {
+            const response = await fetch("http://localhost:8080/api/payment/process-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    user_id: 1,
+                    amount,
+                    currency: "usd",
+                    description: `Payment of $${amount}`
+                })
+            });
+
+            const data = await response.json();
+            if (!data.status) throw new Error(data.message);
+
+            const sessionId = data.sessionId;
+
+            // Redirect to Stripe Checkout
+            const { error } = await stripe.redirectToCheckout({ sessionId });
+
+            if (error) {
+                message.textContent = "❌ " + error.message;
+                document.getElementById("startPayment").disabled = false;
+            }
+
+        } catch (err) {
+            console.error(err);
+            message.textContent = "❌ " + err.message;
+            document.getElementById("startPayment").disabled = false;
+        }
+    });
+</script>
+
+</body>
+</html>

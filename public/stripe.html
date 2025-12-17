@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Stripe Payment</title>
+    <script src="https://js.stripe.com/v3/"></script>
+
+    <style>
+        body {
+            font-family: Arial;
+            padding: 40px;
+            max-width: 520px;
+            margin: auto;
+            text-align: center;
+        }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px; 
+            font-size: 16px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+        button {
+            background-color: #635bff;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        #message { font-weight: bold; margin-bottom: 20px; }
+        .hidden { display: none; }
+        .success h1 { color: green; }
+        .failed h1 { color: red; }
+    </style>
+</head>
+<body>
+
+<!-- Payment Form -->
+<div id="paymentForm">
+    <h2>Stripe Payment</h2>
+    <input type="number" id="amountInput" placeholder="Enter amount (USD)" min="1" step="0.01" />
+    <button id="startPayment">Continue to Payment</button>
+    <p id="message"></p>
+</div>
+
+<!-- Payment Success -->
+<div id="paymentSuccess" class="hidden success">
+    <h1>✅ Payment Successful!</h1>
+    <p>Thank you for your purchase.</p>
+    <p id="successOrderId"></p>
+</div>
+
+<!-- Payment Failed -->
+<div id="paymentFailed" class="hidden failed">
+    <h1>❌ Payment Failed!</h1>
+    <p>Your payment was not completed.</p>
+</div>
+
+<script>
+    const stripe = Stripe("pk_test_51Sd2lPGtSMr7QuEruFl9vQc5ZJ409Z2NZHeYqtOFcQjLDIOeTbYDn2gltY1Hi8Zjy3uBFHRS67qr2JzSyHh3QnsE00urYTihoP");
+
+    const message = document.getElementById("message");
+    const paymentForm = document.getElementById("paymentForm");
+    const paymentSuccess = document.getElementById("paymentSuccess");
+    const paymentFailed = document.getElementById("paymentFailed");
+    const successOrderId = document.getElementById("successOrderId");
+
+    document.getElementById("startPayment").addEventListener("click", async () => {
+        const amount = parseFloat(document.getElementById("amountInput").value);
+        if (!amount || amount <= 0) {
+            message.textContent = "❌ Please enter a valid amount!";
+            return;
+        }
+
+        message.textContent = "⏳ Creating checkout session...";
+        document.getElementById("startPayment").disabled = true;
+
+        try {
+            const response = await fetch("http://localhost:8080/api/payment/process-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    user_id: 1,
+                    amount,
+                    currency: "usd",
+                    description: `Payment of $${amount}`
+                })
+            });
+
+            const data = await response.json();
+            if (!data.status) throw new Error(data.message);
+
+            const sessionId = data.sessionId;
+
+            // Listen for the redirect result (simulate success/failure)
+            const { error } = await stripe.redirectToCheckout({ sessionId });
+
+            if (error) {
+                // If error occurs, show failed section
+                paymentForm.classList.add("hidden");
+                paymentFailed.classList.remove("hidden");
+            }
+        } catch (err) {
+            console.error(err);
+            message.textContent = "❌ " + err.message;
+            document.getElementById("startPayment").disabled = false;
+        }
+    });
+
+    // Optionally, you can detect query params if user is redirected back
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("order_id");
+    const success = window.location.pathname.includes("payment-success");
+    const failed = window.location.pathname.includes("payment-failed");
+
+    if (success && orderId) {
+        paymentForm.classList.add("hidden");
+        paymentSuccess.classList.remove("hidden");
+        successOrderId.textContent = `Order ID: ${orderId}`;
+    } else if (failed) {
+        paymentForm.classList.add("hidden");
+        paymentFailed.classList.remove("hidden");
+    }
+</script>
+
+</body>
+</html>
