@@ -76,7 +76,7 @@ const processPayment = async (req, res) => {
             metadata: { user_id, order_id }
         });
 
-
+        
         await PaymentGateway.create({
             user_id,
             order_id,
